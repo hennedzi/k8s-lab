@@ -1,64 +1,53 @@
-# ===== ОБЪЕКТ 1: Deployment =====
-# Описывает: "запусти N копий приложения и следи, чтобы они всегда жили"
-apiVersion: apps/v1          # Версия API. Для Deployment всегда apps/v1
-kind: Deployment             # Тип объекта
-metadata:                    # Паспорт объекта: как называется и где живёт
-  name: whoami               # Имя Deployment (уникально внутри namespace)
-  namespace: lab             # В какой "папке" создать (ваш namespace из шага 1)
-  labels:                    # Метки самого Deployment (для поиска и порядка)
-    app.kubernetes.io/name: whoami   # Стандартная метка "название приложения"
-spec:                        # Желаемое состояние: что вы хотите получить
-  replicas: 3                # Сколько подов (копий) держать запущенными
-  selector:                  # Как Deployment находит СВОИ поды
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: whoami
+  namespace: lab
+  labels:
+    app.kubernetes.io/name: whoami
+spec:
+  replicas: 2
+  selector:
     matchLabels:
-      app.kubernetes.io/name: whoami   # "Мои поды - те, у кого эта метка"
-                                       # ДОЛЖНО совпадать с метками в template ниже
-  template:                  # Шаблон пода: по нему создаются все копии
+      app.kubernetes.io/name: whoami
+  template:
     metadata:
-      labels:                # Метки, которые получит КАЖДЫЙ под
-        app.kubernetes.io/name: whoami   # По ней Deployment и Service находят под
-    spec:                    # Описание самого пода
-      containers:            # Список контейнеров в поде (у нас один)
-        - name: whoami       # Имя контейнера внутри пода
-          image: traefik/whoami:v1.10.3  # Образ с тегом. Не используйте latest
+      labels:
+        app.kubernetes.io/name: whoami
+    spec:
+      containers:
+        - name: whoami
+          image: traefik/whoami:v1.10.3
           ports:
-            - name: http             # Имя порта, чтобы ссылаться на него по имени
-              containerPort: 80      # Порт, который слушает приложение в контейнере
-          resources:                 # Ресурсы контейнера
-            requests:                # Минимум: под резервирует это при размещении
-              cpu: 10m               # 10 милли-CPU = 1% одного ядра
-              memory: 16Mi           # 16 мебибайт памяти
-            limits:                  # Максимум
-              memory: 64Mi           # Выше 64Mi контейнер убьют (OOMKilled)
-                                     # CPU-лимит не задан намеренно, чтобы не было троттлинга
-          readinessProbe:            # Проверка "готов ли принимать трафик"
-            httpGet:                 # Проверка через HTTP-запрос
-              path: /health          # Какой URL опрашивать
-              port: http             # Какой порт (по имени из ports выше)
-            periodSeconds: 5         # Опрашивать каждые 5 секунд
-                                     # Если не готов: под убирают из Service, но не перезапускают
-          livenessProbe:             # Проверка "жив ли контейнер"
+            - name: http
+              containerPort: 80
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
             httpGet:
               path: /health
               port: http
-            initialDelaySeconds: 10  # Подождать 10 секунд после старта, потом начать
-            periodSeconds: 10        # Опрашивать каждые 10 секунд
-                                     # Если не жив: контейнер перезапускают
-
----                          # Разделитель: ниже начинается второй объект
-
-# ===== ОБЪЕКТ 2: Service =====
-# Описывает: "дай группе подов одно постоянное имя и адрес внутри кластера"
-apiVersion: v1               # Для Service версия просто v1
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
 kind: Service
 metadata:
-  name: whoami               # Имя сервиса. Станет DNS-именем: whoami.lab.svc.cluster.local
+  name: whoami
   namespace: lab
 spec:
-  selector:                  # Как Service находит СВОИ поды
-    app.kubernetes.io/name: whoami   # Поды с этой меткой получают трафик
-                                     # Опечатка здесь = пустые endpoints = трафик не идёт
+  selector:
+    app.kubernetes.io/name: whoami
   ports:
-    - name: http             # Имя порта сервиса
-      port: 80               # Порт, на котором Service принимает запросы
-      targetPort: http       # Порт пода, куда пересылать (по имени "http" из контейнера)
+    - name: http
+      port: 80
+      targetPort: http
